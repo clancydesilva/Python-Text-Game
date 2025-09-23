@@ -1,0 +1,18 @@
+#123436262 - Clancy DeSilva
+- Text based game, played in the terminal
+- Classes are used to create the character used by user and enemies that user would have to fight
+- Currently hero is premade, but can be customised in the code itself, feature to create custom character in the terminal to be added
+- A Class is used to create the map, which determines the order in which the character fights the enemies. It is randomly
+    generated so its different each run of the game. I plan to expand this by adding a bit more randomness
+    probability to make special areas within the maps
+    - Each map also has a Rest object which allows the user to recover health. I plan to expand this to allow
+        user sell loot gotten from monster and buy potions and/or upgrades
+- An example of Inheritance can be seen in monster.py by first creating a Monster class I created a Goblin and Skeleton class
+    that inherits the methods but has its own attribute values, making them a different 'type' of monster. I plan to expand this 
+    by adding mini-boss and boss level monsters.
+- File breakdown:
+    - game.py: runs the actual program, testing all the methods (after 4 chambers all methods will have been tested)
+    - hero.py: contains Hero class, which the user will use to create their character
+    - monster.py: contains Monster class and its children classes Goblin and Skeleton
+    - map.py: contains Map class and Rest class, used in creating the map that user will fight in
+    - index.py: acts as module/library of sorts containing fixed values and functions that would be used across multiple files
