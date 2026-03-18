@@ -68,34 +68,10 @@ class Map(object):
                 enemyCounter += 1
 
     def getMap(self):
-        '''
-        Getter for the Map object as a list of objects
-
-        Args:
-            N/A
-
-        Returns:
-            list of Monster and/or Rest objects
-
-        Raises:
-            N/A
-        '''
         return self._map
     
     # def  __iter__(self):
     #     return self._map
         
     def showMap(self):
-        '''
-        Getter for the Map object as a list of strings
-
-        Args:
-            N/A
-
-        Returns:
-            list of strings
-
-        Raises:
-            N/A
-        '''
         print([chamber.__str__() for chamber in self._map])

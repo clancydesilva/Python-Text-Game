@@ -16,7 +16,7 @@ File Breakdown
 - index.py – contains shared values and utility functions.
 
 How to Run
-- python final_ver/game.py
+- python src/game.py
 
 Future Improvements
 - Add custom character creation directly in the terminal.

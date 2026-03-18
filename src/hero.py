@@ -54,161 +54,41 @@ class Hero(object):
             self._skills.append(1)
 
     def getHp(self):
-        '''
-        Getter for _hp
-
-        Args:
-            N/A
-
-        Returns:
-            _hp
-        
-        Raises:
-            N/A
-        '''
         return self._hp
     
     def setHp(self,newHp):
-        '''
-        Setter for _hp
-
-        Args:
-            newHp -> the new value of the variable _hp
-
-        Returns:
-            N/A
-
-        Raises:
-            TypeError -> argument must be a integer
-        '''
         if type(newHp) is not int:
             raise TypeError("HP must be an integer")   
         self._hp = newHp
 
     def getMp(self):
-        '''
-        Getter for _mp
-
-        Args:
-            N/A
-
-        Returns:
-            _mp
-        
-        Raises:
-            N/A
-        '''
         return self._mp
     
     def setMp(self,newMp):
-        '''
-        Setter for _mp
-
-        Args:
-            newMp -> the new value of the variable _mp
-
-        Returns:
-            N/A
-
-        Raises:
-            TypeError -> argument must be a integer
-        '''
         if type(newMp) is not int:
             raise TypeError("MP must be an integer")
         self._mp = newMp
 
     def getMaxHp(self):
-        '''
-        Getter for _maxHp
-
-        Args:
-            N/A
-
-        Returns:
-            _maxHp
-        
-        Raises:
-            N/A
-        '''
         return self._maxHp
     
     def setMaxHp(self,newMaxHp):
-        '''
-        Setter for _maxHp
-
-        Args:
-            newMaxHp -> the new value of the variable _maxHp
-
-        Returns:
-            N/A
-
-        Raises:
-            TypeError -> argument must be a integer
-        '''
         if type(newMaxHp) is not int:
             raise TypeError("Max MP must be an integer")        
         self._maxHp = newMaxHp
 
     def getMaxMp(self):
-        '''
-        Getter for _maxMp
-
-        Args:
-            N/A
-
-        Returns:
-            _maxMp
-        
-        Raises:
-            N/A
-        '''
         return self._maxMp
     
     def setMaxMp(self,newMaxMp):
-        '''
-        Setter for _maxMp
-
-        Args:
-            newMaxMp -> the new value of the variable _maxMp
-
-        Returns:
-            N/A
-
-        Raises:
-            TypeError -> argument must be a integer
-        '''
         if type(newMaxMp) is not int:
             raise TypeError("Max MP must be an integer")
         self._maxMp = newMaxMp
 
     def getName(self):
-        '''
-        Getter for _name
-
-        Args:
-            N/A
-
-        Returns:
-            _name
-        
-        Raises:
-            N/A
-        '''
         return self._name
 
     def setName(self,newName):
-        '''
-        Setter for _name
-
-        Args:
-            newName -> the new value of the variable _name
-
-        Returns:
-            N/A
-
-        Raises:
-            TypeError -> argument must be a string
-        '''
         if type(newName) is not str:
             raise TypeError("Name must be a string")
         self._name = newName
@@ -220,18 +100,6 @@ class Hero(object):
     name = property(getName, setName)
 
     def getSkills(self):
-        '''
-        Getter for _skills in integer form (keys)
-
-        Args:
-            N/A
-
-        Returns:
-            list of integers (keys of a dict)
-
-        Raises:
-            N/A
-        '''
         return self._skills
 
     def getSkillNames(self):
@@ -278,18 +146,6 @@ class Hero(object):
         self._skills.append(skillNo)
         
     def getInventory(self):
-        '''
-        Getter for inventory
-
-        Args:
-            N/A
-        
-        Returns:
-            Dictionary
-
-        Raises:
-            N/A
-        '''
         return self._inventory
 
     def updateInventory(self,item,number):
