@@ -1,6 +1,6 @@
 #123436262 - Clancy DeSilva
 import random
-from index import skillIndex, checkInt
+from src.index import skillIndex, checkInt
 
 def checkInt(userInput):
     '''
@@ -120,29 +120,7 @@ class Hero(object):
             skills.append(skillIndex[n][0])
         return skills
     
-    def updateSkills(self):
-        '''
-        Allows user to add a new skill (key) into self._skills (acts as a setter for _skills)
-
-        Args:
-            N/A
-
-        Returns:
-            N/A
-        
-        Raises:
-            KeyError, if entered key doesn't exist, handled by while loop
-            if Key already exists asks user to input a different skill
-        '''
-        print("<-------------------------Available Skills:-------------------------->")
-        for n, skill in enumerate(skillIndex.keys()):
-            print(f"> {skillIndex[skill][0]} ({n}) > MP Cost: {skillIndex[skill][1]}, DMG: {skillIndex[skill][2]}")
-        skillNo = checkInt(input("Enter skill number you wish to add: "))
-        while skillNo not in skillIndex.keys() or  skillNo in self._skills:
-            if skillNo not in skillIndex.keys():
-                skillNo = checkInt(input(f"Invalid input. Enter skill number you wish to add: "))
-            elif skillNo in self._skills: 
-                skillNo = checkInt(input(f"You already know this skill, enter a different number: "))
+    def updateSkills(self, skillNo):
         self._skills.append(skillNo)
         
     def getInventory(self):
@@ -168,62 +146,21 @@ class Hero(object):
             self._inventory[item] = number
         return f"{number} {item}(s) added to inventory."
     
-    def lootMonster(self,monster):
-        '''
-        Retrieves items that can be looted by a monster object, asks user to choose if they want to loot
-        if yes, gets to choose what item and adds into self._inventory
-
-        Args:
-            Monster object to be looted
-
-        Returns:
-            N/A
-
-        Raises:
-            IndexError, if item (user input number) is not in lootables list
-        '''
-        lootables = monster.loot
-        ans = input("Do you want to loot? (Y/N): ").upper()
-        while ans != "Y" and ans != "N":
-            #raise ValueError("N and Y are the only valid input")
-            ans = input("Invalid input. Do you want to loot? (Y/N): ").upper()
-        if ans == "Y":
-            for n in range(len(lootables)):
-                print(f"{lootables[n]} ({n+1})")
-            loot = checkInt(input("Which item do you want? (You may only choose one) (Enter number): "))
-            self.updateInventory(lootables[loot-1],1)
-            print(f"Item added. Your current inventory: {self.getInventory()}")
-        else:
-            return
+    def lootMonster(self, monster):
+        pass # Not used currently in state machine
 
     def __str__(self):
         return f"Name: {self._name}\nClass: {self._hero_type}\nHP: {self.hp}/{self.maxHp}\nMP: {self.mp}/{self.maxMp}\nSkills: {self.getSkillNames()}\nInventory: {self.getInventory()}"
  
 
     def levelUp(self):
-        '''
-        At the end of a battle, hero levels up. _maxHp, _maxMp increases by 20 and _mp, _hp increases accordingly.
-        Invokes updateSkills method
-
-        Args:
-            N/A
-
-        Returns:
-            prints out new stats of object
-
-        Raises:
-            N/A
-        '''
-        print("You have leveled up!!")
         self.maxHp = self.maxHp + 20
-        self.hp = self.hp + 20
+        self.hp = min(self.hp + 20, self.maxHp)
         self.maxMp = self.maxMp + 20
-        self.mp = self.mp + 20
+        self.mp = min(self.mp + 20, self.maxMp)
         if len(self._skills) != len(skillIndex):
-            self.updateSkills()
-        else:
-            print("You have learnt all possible skills")
-        print(f"<----------------------------------Your Current Stats---------------------------------->\n{self}")
+            return True
+        return False
 
     def recoverMana(self):
         '''
@@ -243,32 +180,8 @@ class Hero(object):
         else:
             self.mp = self.maxMp
            
-    def useSkill(self,monster):
-        '''
-        Displays user's current stats, and prompt user input for skill to use.
-
-        Args:
-            monster -> target of skill
-
-        Returns:
-            prints out skill used, enemy its used on and damage dealt
-
-        Raises:
-            ValueError, handled by while loop
-        '''
-        skills = self.getSkills()
-        print("<----------------------------------Your Turn:---------------------------------->")
-        print(f"HP: {self.hp}/{self.maxHp}\nMP: {self.mp}/{self.maxMp}\nInventory: {self.getInventory()}\nYour Skills:")
-        for n in skills:
-            print(f"- {skillIndex[n][0]} ({n}) > MP Cost: {skillIndex[n][1]}, DMG: {skillIndex[n][2]} ")
-        
-        skillUsed = checkInt(input("What skill do you want to use (enter number): "))
-        while skillUsed not in skills or self.mp < skillIndex[skillUsed][1]:
-            if skillUsed not in skills:
-                skillUsed = checkInt(input("Invalid input. What skill do you want to use (enter number): "))
-            elif self.mp < skillIndex[skillUsed][1]:
-                skillUsed = checkInt(input("Not enough mana. Choose a different skill (enter number): "))
+    def useSkill(self, monster, skillUsed):
         skillDmg = skillIndex[skillUsed][2]
         self.mp -= skillIndex[skillUsed][1]
         monster.hp -= skillDmg
-        print(f"{self._name} used {skillIndex[skillUsed][0]} and dealt {skillDmg} damage to {monster.getType()}")
+        return skillDmg

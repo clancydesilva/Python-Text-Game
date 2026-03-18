@@ -1,88 +1,102 @@
-#123436262 - Clancy DeSilva
-from hero import Hero
-from map import Rest,Map
-from index import clearScreen
-import platform
-import os
+from enum import Enum, auto
+from src.index import skillIndex, enemySkillIndex
+import random
 
-def clearScreen():
-    '''
-    A function that clears terminal screen after every encounter, checks the platform program is running on
+class GameState(Enum):
+    START = auto()
+    ENCOUNTER_INFO = auto()
+    PLAYER_TURN = auto()
+    ENEMY_TURN = auto()
+    LOOT = auto()
+    LEVEL_UP_SKILLS = auto()
+    REST = auto()
+    VICTORY = auto()
+    GAME_OVER = auto()
 
-    Args:
-        N/A
-    
-    Returns:
-        N/A
-    
-    Raises:
-        N/A
-    '''
-    if platform.system() == "Windows":
-        os.system("cls")
-    elif platform.system() == "Linux" or platform.system() == "Mac":
-        os.system("cls")
-    else:
-        pass
-
-def playGame(map:Map, hero:Hero):
-    '''
-    Runs the game, providing a encounters for the Hero object (either Monster or Rest objects). Function ends when
-    hero.hp becomes 0 or less or the entire dungeon is cleared (the for loop iterates over the whole list)
-
-    Args:
-        map -> Map object
-        herp -> Hero object
-
-    Returns:
-        prints what is currently happening in the dungeon
-    
-    Raises:
-        All errors already handled by the methods called
-    '''
-    print(f"You have entered a dungeon. Keep a look out for monsters and keep an eye on your HP and MP")
-    proceed = input("Do you wish to proceed? (Y): ")
-    proceed = "Y" #stall program to let user see dungeon layout
-    if proceed == "Y":
-        pass
-    chamber = 0
-    for mon in map:
-        chamber+=1
-        if type(mon) is Rest:
-            clearScreen()
-            print(f"Progress: {chamber}/{len(map)}")
-            print("<----------------------------------You have encountered a Rest Chamber---------------------------------->")
-            print("Healing Character!!")
-            mon.heal(hero) #mon = rest
-            proceed = input("Proceed to Next Chamber? (Y): ")
-            proceed = "Y" #pause the clear screen for a few secs so user can see hp healed
-            if proceed == "Y":
-                pass
+class GameManager:
+    def __init__(self, game_map, hero):
+        self.map = game_map
+        self.hero = hero
+        self.chamber_index = 0
+        self.current_encounter = None
+        self.state = GameState.START
+        self.combat_log = ["You have entered a dungeon."]
+        self.general_log = []
+        
+    def log(self, text, is_combat=True):
+        if is_combat:
+            self.combat_log.insert(0, text)
+            if len(self.combat_log) > 5:
+                self.combat_log.pop()
         else:
-            clearScreen()
-            print(f"Progress: {chamber}/{len(map)}")
-            print(f"<----------------------------------You have encountered a {mon.getType()}---------------------------------->")
-            while hero.hp > 0 and mon.hp > 0:
-                hero.useSkill(mon)
-                if mon.hp >= 0:
-                    mon.useSkill(hero)
-                if hero.hp <= 0:
-                    print(f"Hero has died at the hand of a {mon.getType()}")
-                    quit() 
-            print(f"<----------------------------------{mon.getType()} has been Defeated!---------------------------------->")
-            hero.levelUp()
-            hero.recoverMana()
-            hero.lootMonster(mon)
-    print(f"Congratulations Hero {hero.name}!! You have conquered the dungeon.")
+            self.general_log.insert(0, text)
+            if len(self.general_log) > 5:
+                self.general_log.pop()
 
-if __name__ == "__main__":
-    myMap = Map()
-    myMap.createMap()
-    print("Current dungeon layout: ",end="")
-    myMap.showMap()
+    def advance_chamber(self):
+        if self.chamber_index < len(self.map):
+            self.current_encounter = self.map[self.chamber_index]
+            self.chamber_index += 1
+            if type(self.current_encounter).__name__ == "Rest":
+                self.state = GameState.REST
+                self.log(f"Progress: {self.chamber_index}/{len(self.map)}", False)
+                self.log("You have encountered a Rest Chamber")
+            else:
+                self.state = GameState.ENCOUNTER_INFO
+                self.log(f"Progress: {self.chamber_index}/{len(self.map)}", False)
+                self.log(f"You have encountered a {self.current_encounter.getType()}")
+        else:
+            self.state = GameState.VICTORY
+            self.log("Congratulations Hero! You have conquered the dungeon.")
 
-    hero1 = Hero(100,100,[],{},"Clancy","Mage")
-    hero1.name = "Klanxi"
+    def heal_rest(self):
+        hp_lost = self.hero.maxHp - self.hero.hp
+        recovered = min(hp_lost, self.current_encounter.hpRecover)
+        self.hero.hp += recovered
+        self.log(f"Recovered {recovered}hp")
+        self.advance_chamber()
 
-    myMap = myMap.getMap()
-    playGame(myMap, hero1)
+    def player_attack(self, skillUsed):
+        dmg = self.hero.useSkill(self.current_encounter, skillUsed)
+        self.log(f"{self.hero.name} used {skillIndex[skillUsed][0]} for {dmg} DMG")
+        
+        if self.current_encounter.hp <= 0:
+            self.log(f"{self.current_encounter.getType()} Defeated!")
+            requires_skill = self.hero.levelUp()
+            self.hero.recoverMana()
+            self.log("Level up! HP/MP increased.")
+            if requires_skill:
+                self.state = GameState.LEVEL_UP_SKILLS
+            else:
+                self.state = GameState.LOOT
+                if not getattr(self.current_encounter, 'loot', []):
+                    self.advance_chamber()
+        else:
+            self.state = GameState.ENEMY_TURN
+
+    def enemy_attack(self):
+        skillUsed = random.choice(self.current_encounter.skills)
+        skillDmg = enemySkillIndex[skillUsed][2]
+        self.current_encounter.mp -= enemySkillIndex[skillUsed][1]
+        self.hero.hp -= skillDmg
+        self.log(f"{self.current_encounter.getType()} used {enemySkillIndex[skillUsed][0]} for {skillDmg} DMG")
+        
+        if self.hero.hp <= 0:
+            self.state = GameState.GAME_OVER
+            self.log("Hero has died.")
+        else:
+            self.state = GameState.PLAYER_TURN
+
+    def loot_item(self, item_index):
+        item = self.current_encounter.loot[item_index]
+        self.hero.updateInventory(item, 1)
+        self.log(f"Looted {item}!", False)
+        self.advance_chamber()
+
+    def learn_skill(self, skill_no):
+        self.hero.updateSkills(skill_no)
+        self.log(f"Learned skill: {skillIndex[skill_no][0]}!", False)
+        if hasattr(self.current_encounter, 'loot') and self.current_encounter.loot:
+            self.state = GameState.LOOT
+        else:
+            self.advance_chamber()
