@@ -55,3 +55,15 @@ enemySkillIndex = {
 }
 
 #<skill no.>:[<name>,<mp cost>,<dmg>,<duration>]
+
+# item_key: [name, type, effect_value]
+# type: "potion_hp" | "potion_mp" | "junk"   effect_value: HP/MP restored (0 for junk)
+itemIndex = {
+    0: ["Health Potion", "potion_hp", 30],
+    1: ["Mana Potion",   "potion_mp", 20],
+    2: ["Dirty Rag",     "junk",       0],
+    3: ["Animal Fang",   "junk",       0],
+    4: ["Broken Bow",    "junk",       0],
+    5: ["Bone",          "junk",       0],
+    6: ["Elixir",        "potion_hp", 60],
+}

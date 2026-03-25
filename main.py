@@ -4,7 +4,7 @@ from src.ui import Button, Tooltip
 from src.game import GameManager, GameState
 from src.map import Map
 from src.hero import Hero
-from src.index import skillIndex
+from src.index import skillIndex, itemIndex
 
 FPS = 60
 BG_COLOR = (20, 20, 20)
@@ -45,8 +45,9 @@ def main():
     manager = GameManager(myMap.getMap(), hero)
     manager.advance_chamber() # Start the first encounter
 
-    # Level up state variables
+    # UI state variables
     selected_skill = None
+    show_inventory = False
     
     running = True
     while running:
@@ -112,14 +113,38 @@ def main():
                 confirm_btn.action = ('confirm_skill', selected_skill)
             buttons.append(confirm_btn)
             
-        elif manager.state in [GameState.ENCOUNTER_INFO, GameState.ENEMY_TURN, GameState.REST, GameState.LOOT]:
+        elif manager.state == GameState.LOOT:
+            if manager.pending_loot:
+                item_key = manager.pending_loot[0]
+                item_name  = itemIndex[item_key][0]
+                item_type  = itemIndex[item_key][1]
+                effect_val = itemIndex[item_key][2]
+                tt = item_type.replace('_', ' ').title()
+                if effect_val > 0:
+                    tt += f"  |  +{effect_val}"
+                take_btn = Button(WIDTH//2 - 230, HEIGHT//2 + 60, 200, 55, "Take", font_med,
+                                  tooltip_text=tt, color=(30, 100, 30), hover_color=(50, 160, 50))
+                take_btn.action = ('take_loot', None)
+                skip_btn = Button(WIDTH//2 + 30,  HEIGHT//2 + 60, 200, 55, "Skip", font_med,
+                                  color=(100, 30, 30), hover_color=(160, 50, 50))
+                skip_btn.action = ('skip_loot', None)
+                buttons.extend([take_btn, skip_btn])
+
+        elif manager.state in [GameState.ENCOUNTER_INFO, GameState.ENEMY_TURN, GameState.REST]:
             continue_btn.action = ('continue', None)
             buttons.append(continue_btn)
-            
+
         elif manager.state in [GameState.GAME_OVER, GameState.VICTORY]:
             continue_btn.text = "Exit Game"
             continue_btn.action = ('exit', None)
             buttons.append(continue_btn)
+
+        # Inventory button — always visible (top right, next to hero stats)
+        inv_label = f"Inventory ({sum(hero.getInventory().values()) if hero.getInventory() else 0})"
+        inv_btn = Button(WIDTH - 230, 12, 210, 36, inv_label, font_small,
+                         color=(60, 60, 100), hover_color=(90, 90, 150))
+        inv_btn.action = ('toggle_inventory', None)
+        buttons.append(inv_btn)
 
         # Event Handling
         for event in pygame.event.get():
@@ -132,6 +157,7 @@ def main():
                         action_type, val = btn.action
                         if action_type == 'skill':
                             manager.player_attack(val)
+                            show_inventory = False
                         elif action_type == 'continue':
                             if manager.state == GameState.ENCOUNTER_INFO:
                                 manager.state = GameState.PLAYER_TURN
@@ -139,12 +165,12 @@ def main():
                                 manager.enemy_attack()
                             elif manager.state == GameState.REST:
                                 manager.heal_rest()
-                            elif manager.state == GameState.LOOT:
-                                # For simplicity, auto-loot first item or handle properly later
-                                if hasattr(manager.current_encounter, 'loot') and manager.current_encounter.loot:
-                                    manager.loot_item(0)
-                                else:
-                                    manager.advance_chamber()
+                        elif action_type == 'take_loot':
+                            manager.take_loot()
+                        elif action_type == 'skip_loot':
+                            manager.skip_loot()
+                        elif action_type == 'toggle_inventory':
+                            show_inventory = not show_inventory
                         elif action_type == 'select_skill':
                             selected_skill = val
                         elif action_type == 'confirm_skill':
@@ -184,12 +210,59 @@ def main():
         if active_tooltip:
             tooltip.draw(screen, active_tooltip, pygame.mouse.get_pos())
 
-        # General Log (Bottom)
+        # ── Loot Screen: show current pending item ──────────────────────────
+        if manager.state == GameState.LOOT and manager.pending_loot:
+            item_key  = manager.pending_loot[0]
+            item_name = itemIndex[item_key][0]
+            item_type = itemIndex[item_key][1].replace('_', ' ').title()
+            remaining = len(manager.pending_loot)
+
+            loot_title = font_large.render("⚔  LOOT DROP", True, (255, 210, 50))
+            screen.blit(loot_title, (WIDTH//2 - loot_title.get_width()//2, HEIGHT//2 - 130))
+
+            name_surf = font_large.render(item_name, True, (255, 255, 255))
+            screen.blit(name_surf, (WIDTH//2 - name_surf.get_width()//2, HEIGHT//2 - 70))
+
+            type_surf = font_small.render(f"[ {item_type} ]", True, (180, 180, 180))
+            screen.blit(type_surf, (WIDTH//2 - type_surf.get_width()//2, HEIGHT//2 - 30))
+
+            if itemIndex[item_key][2] > 0:
+                eff_surf = font_small.render(f"+{itemIndex[item_key][2]} restored on use", True, (100, 220, 100))
+                screen.blit(eff_surf, (WIDTH//2 - eff_surf.get_width()//2, HEIGHT//2 + 10))
+
+            rem_surf = font_small.render(f"{remaining} item(s) remaining", True, (130, 130, 130))
+            screen.blit(rem_surf, (WIDTH//2 - rem_surf.get_width()//2, HEIGHT//2 + 130))
+
+        # ── General Log (Bottom) ─────────────────────────────────────────────
         log_y = HEIGHT - 30
         for log_msg in manager.general_log[:2]: # Show last 2 general messages
             log_txt = font_small.render(f"> {log_msg}", True, (150, 150, 150))
             screen.blit(log_txt, (20, log_y))
             log_y -= 25
+
+        # ── Inventory Overlay ────────────────────────────────────────────────
+        if show_inventory:
+            inv = hero.getInventory()
+            panel_w, panel_h = 360, max(120, 60 + len(inv) * 30)
+            panel_x = WIDTH - panel_w - 20
+            panel_y = 55
+            panel_surf = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
+            panel_surf.fill((20, 20, 40, 220))
+            screen.blit(panel_surf, (panel_x, panel_y))
+            pygame.draw.rect(screen, (90, 90, 150), (panel_x, panel_y, panel_w, panel_h), 2)
+
+            title_s = font_med.render("── Inventory ──", True, (200, 200, 255))
+            screen.blit(title_s, (panel_x + panel_w//2 - title_s.get_width()//2, panel_y + 8))
+
+            if not inv:
+                empty_s = font_small.render("(empty)", True, (130, 130, 130))
+                screen.blit(empty_s, (panel_x + 16, panel_y + 40))
+            else:
+                row_y = panel_y + 40
+                for item_name, count in inv.items():
+                    entry = font_small.render(f"  {item_name}  x{count}", True, (220, 220, 220))
+                    screen.blit(entry, (panel_x + 10, row_y))
+                    row_y += 28
 
         pygame.display.flip()
         clock.tick(FPS)

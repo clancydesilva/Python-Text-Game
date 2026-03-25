@@ -37,7 +37,7 @@ class Goblin(Monster):
         super().__init__("Goblin")
         self.hp = 100
         self.mp = 100
-        self.loot = ["Dirty Rag","Animal Fang"]
+        self.loot = [2, 3, 0]  # Dirty Rag, Animal Fang, Health Potion
         self.skills = [1,3]
         
 class Skeleton(Monster):
@@ -45,5 +45,5 @@ class Skeleton(Monster):
         super().__init__("Skeleton")
         self.hp = 80
         self.mp = 100
-        self.loot = ["Broken Bow","Bone"]
+        self.loot = [4, 5, 1]  # Broken Bow, Bone, Mana Potion
         self.skills = [1,2]

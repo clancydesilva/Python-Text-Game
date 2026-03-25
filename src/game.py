@@ -1,5 +1,5 @@
 from enum import Enum, auto
-from src.index import skillIndex, enemySkillIndex
+from src.index import skillIndex, enemySkillIndex, itemIndex
 import random
 
 class GameState(Enum):
@@ -22,6 +22,7 @@ class GameManager:
         self.state = GameState.START
         self.combat_log = ["You have entered a dungeon."]
         self.general_log = []
+        self.pending_loot = []  # queue of item keys (ints) to present one at a time
         
     def log(self, text, is_combat=True):
         if is_combat:
@@ -65,12 +66,13 @@ class GameManager:
             requires_skill = self.hero.levelUp()
             self.hero.recoverMana()
             self.log("Level up! HP/MP increased.")
+            self.pending_loot = list(getattr(self.current_encounter, 'loot', []))
             if requires_skill:
                 self.state = GameState.LEVEL_UP_SKILLS
-            else:
+            elif self.pending_loot:
                 self.state = GameState.LOOT
-                if not getattr(self.current_encounter, 'loot', []):
-                    self.advance_chamber()
+            else:
+                self.advance_chamber()
         else:
             self.state = GameState.ENEMY_TURN
 
@@ -87,16 +89,27 @@ class GameManager:
         else:
             self.state = GameState.PLAYER_TURN
 
-    def loot_item(self, item_index):
-        item = self.current_encounter.loot[item_index]
-        self.hero.updateInventory(item, 1)
-        self.log(f"Looted {item}!", False)
-        self.advance_chamber()
+    def take_loot(self):
+        """Player takes the current pending item and adds it to inventory."""
+        if self.pending_loot:
+            item_key = self.pending_loot.pop(0)
+            item_name = itemIndex[item_key][0]
+            self.hero.updateInventory(item_name, 1)
+            self.log(f"Looted {item_name}!", False)
+        if not self.pending_loot:
+            self.advance_chamber()
+
+    def skip_loot(self):
+        """Player skips the current pending item."""
+        if self.pending_loot:
+            self.pending_loot.pop(0)
+        if not self.pending_loot:
+            self.advance_chamber()
 
     def learn_skill(self, skill_no):
         self.hero.updateSkills(skill_no)
         self.log(f"Learned skill: {skillIndex[skill_no][0]}!", False)
-        if hasattr(self.current_encounter, 'loot') and self.current_encounter.loot:
+        if self.pending_loot:
             self.state = GameState.LOOT
         else:
             self.advance_chamber()
