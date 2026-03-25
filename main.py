@@ -6,7 +6,6 @@ from src.map import Map
 from src.hero import Hero
 from src.index import skillIndex
 
-WIDTH, HEIGHT = 800, 600
 FPS = 60
 BG_COLOR = (20, 20, 20)
 TEXT_COLOR = (255, 255, 255)
@@ -27,7 +26,9 @@ def wrap_text(text, font, max_width):
 
 def main():
     pygame.init()
-    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    info = pygame.display.Info()
+    WIDTH, HEIGHT = info.current_w, info.current_h
+    screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
     pygame.display.set_caption("SpellSpark")
     clock = pygame.time.Clock()
 
@@ -56,22 +57,33 @@ def main():
         continue_btn = Button(WIDTH//2 - 100, 400, 200, 50, "Continue", font_med)
         
         if manager.state == GameState.PLAYER_TURN:
-            start_y = 350
-            for i, skill_no in enumerate(manager.hero.getSkills()):
-                bx = WIDTH//2 - 150
-                by = start_y + (i * 60)
+            COLS = 4
+            BTN_W, BTN_H, BTN_PAD = 220, 55, 12
+            skills = manager.hero.getSkills()
+            rows_needed = (len(skills) + COLS - 1) // COLS
+            grid_h = rows_needed * BTN_H + (rows_needed - 1) * BTN_PAD
+            grid_start_y = HEIGHT - grid_h - 30
+
+            for i, skill_no in enumerate(skills):
+                col = i % COLS
+                row = i // COLS
+                # Centre each row independently (last row may have fewer buttons)
+                num_in_row = min(COLS, len(skills) - row * COLS)
+                row_width = num_in_row * BTN_W + (num_in_row - 1) * BTN_PAD
+                bx = (WIDTH - row_width) // 2 + col * (BTN_W + BTN_PAD)
+                by = grid_start_y + row * (BTN_H + BTN_PAD)
                 name = skillIndex[skill_no][0]
                 mp_cost = skillIndex[skill_no][1]
                 dmg = skillIndex[skill_no][2]
                 tt = f"Mana Cost: {mp_cost}\nDMG: {dmg}"
-                btn = Button(bx, by, 300, 50, name, font_med, tooltip_text=tt)
+                btn = Button(bx, by, BTN_W, BTN_H, name, font_med, tooltip_text=tt)
                 btn.action = ('skill', skill_no)
-                
+
                 # Disable if not enough mana
                 if manager.hero.mp < mp_cost:
                     btn.disabled = True
                     btn.color = (50, 20, 20)
-                
+
                 buttons.append(btn)
                 
         elif manager.state == GameState.LEVEL_UP_SKILLS:
