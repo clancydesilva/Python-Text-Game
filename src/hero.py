@@ -149,6 +149,40 @@ class Hero(object):
     def lootMonster(self, monster):
         pass # Not used currently in state machine
 
+    def use_item(self, item_name):
+        '''
+        Consume one of the named item from inventory and apply its effect.
+        Returns a log string describing what happened.
+        '''
+        from src.index import itemIndex
+        if self._inventory.get(item_name, 0) <= 0:
+            return f"No {item_name} in inventory."
+        
+        # Find item data by name
+        item_data = next((v for v in itemIndex.values() if v[0] == item_name), None)
+        if item_data is None:
+            return f"Unknown item: {item_name}."
+        
+        item_type, effect = item_data[1], item_data[2]
+        
+        if item_type == "potion_hp":
+            gained = min(effect, self._maxHp - self._hp)
+            self._hp += gained
+            result = f"Used {item_name}. Restored {gained} HP. ({self._hp}/{self._maxHp})"
+        elif item_type == "potion_mp":
+            gained = min(effect, self._maxMp - self._mp)
+            self._mp += gained
+            result = f"Used {item_name}. Restored {gained} MP. ({self._mp}/{self._maxMp})"
+        else:
+            return f"{item_name} can't be used."
+        
+        # Decrement inventory
+        self._inventory[item_name] -= 1
+        if self._inventory[item_name] <= 0:
+            del self._inventory[item_name]
+        
+        return result
+
     def __str__(self):
         return f"Name: {self._name}\nClass: {self._hero_type}\nHP: {self.hp}/{self.maxHp}\nMP: {self.mp}/{self.maxMp}\nSkills: {self.getSkillNames()}\nInventory: {self.getInventory()}"
  

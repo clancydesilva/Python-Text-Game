@@ -1,28 +1,91 @@
 import pygame
+import pygame.freetype
 import sys
 from src.ui import Button, Tooltip
 from src.game import GameManager, GameState
 from src.map import Map
 from src.hero import Hero
 from src.index import skillIndex, itemIndex
+from src.sprites import SpriteAnimator, BattleAnimator, AnimState
 
 FPS = 60
 BG_COLOR = (20, 20, 20)
 TEXT_COLOR = (255, 255, 255)
+BACKGROUND_PATH = "assets/sprites/battleback1.png"
 
-def wrap_text(text, font, max_width):
+# ---------------------------------------------------------------------------
+# Sprite sheet configuration
+# ---------------------------------------------------------------------------
+
+ADV_SHEET   = "assets/sprites/Adventurer Sprite Sheet v1.6.png"
+GHOUL_SHEET = "assets/sprites/Ghoul Sprite Sheet.png"
+
+# Adventurer: 32x32 frames, 13 cols x 16 rows
+# flip=False — sheet already faces RIGHT, hero attacks rightward
+# scale=4    → 128x128 display size
+ADV_ANIMS = {
+    AnimState.IDLE:   (0,  13, 10),   # row 0, 13 frames, 10 fps
+    AnimState.RUN:    (1,   8, 14),   # row 1,  8 frames, 14 fps
+    AnimState.ATTACK: (2,  10, 20),   # row 2, 10 frames, 20 fps
+    AnimState.HURT:   (5,   6, 18),   # row 5,  6 frames, 18 fps
+    AnimState.DIE:    (6,   4,  8),   # row 6,  4 frames,  8 fps
+}
+
+# Ghoul: 32x32 frames, 8 cols x 5 rows  (frame_w halved — 64 was capturing 2 sprites)
+# flip=True  so enemy faces LEFT  (sheet default is right-facing)
+# scale=4    → 128x128 display size, matching hero
+GHOUL_ANIMS = {
+    AnimState.IDLE:   (0, 4,  8),    # row 0, 4 frames,  8 fps — standing idle
+    AnimState.RUN:    (1, 8, 12),    # row 1, 8 frames, 12 fps — walk cycle
+    AnimState.ATTACK: (2, 6, 14),    # row 2, 6 frames, 14 fps — claw swing
+    AnimState.HURT:   (3, 4, 14),    # row 3, 4 frames, 14 fps — recoil
+    AnimState.DIE:    (4, 6,  8),    # row 4, 6 frames,  8 fps — death
+}
+
+
+def make_hero_animator():
+    """Create a fresh Adventurer SpriteAnimator."""
+    return SpriteAnimator(
+        ADV_SHEET, frame_w=32, frame_h=32,
+        animations=ADV_ANIMS,
+        flip=False,   # sheet already faces right — hero attacks rightward
+        scale=4,
+    )
+
+
+def make_enemy_animator():
+    """Create a fresh Ghoul SpriteAnimator (used for Goblin and Skeleton)."""
+    return SpriteAnimator(
+        GHOUL_SHEET, frame_w=32, frame_h=32,
+        animations=GHOUL_ANIMS,
+        flip=True,    # flip to face left — enemy attacks leftward toward hero
+        scale=4,
+    )
+
+def wrap_text(text, font, size, max_width):
     words = text.split(' ')
     lines = []
     current_line = []
     for word in words:
         test_line = ' '.join(current_line + [word])
-        if font.size(test_line)[0] <= max_width:
+        w, _ = font.get_rect(test_line, size=size).size
+        if w <= max_width:
             current_line.append(word)
         else:
             lines.append(' '.join(current_line))
             current_line = [word]
     lines.append(' '.join(current_line))
     return lines
+
+def ft_render(font, text, size, color, surface, pos, center=False):
+    """Render freetype text. Returns the blit rect."""
+    surf, rect = font.render(text, fgcolor=color, size=size)
+    if center:
+        rect.center = pos
+    else:
+        rect.topleft = pos
+    surface.blit(surf, rect)
+    return rect
 
 def main():
     pygame.init()
@@ -32,10 +95,56 @@ def main():
     pygame.display.set_caption("SpellSpark")
     clock = pygame.time.Clock()
 
-    font_large = pygame.font.SysFont("consolas", 32, bold=True)
-    font_med = pygame.font.SysFont("consolas", 24)
-    font_small = pygame.font.SysFont("consolas", 18)
-    tooltip = Tooltip(font_small)
+    # Load and scale background
+    try:
+        bg_raw = pygame.image.load(BACKGROUND_PATH).convert()
+        bg_image = pygame.transform.smoothscale(bg_raw, (WIDTH, HEIGHT))
+    except Exception:
+        bg_image = None
+
+    # ── Battle positions ────────────────────────────────────────────────
+    # Characters sit in the upper-middle area of the screen, above the buttons.
+    # BATTLE_Y is roughly 42% down the screen.
+    BATTLE_Y      = int(HEIGHT * 0.42)
+    HERO_HOME_X   = int(WIDTH  * 0.20)   # hero rests far left
+    ENEMY_HOME_X  = int(WIDTH  * 0.78)   # enemy rests far right
+    HERO_TGT_X    = int(WIDTH  * 0.50)   # hero slides to centre — nearly touching enemy
+    ENEMY_TGT_X   = int(WIDTH  * 0.50)   # enemy slides to centre — same spot, collide
+
+    # ── Sprite animators ────────────────────────────────────────────────
+    hero_anim  = make_hero_animator()
+    enemy_anim = make_enemy_animator()
+
+    battle_anim = BattleAnimator(
+        hero_anim,  enemy_anim,
+        hero_home   = (HERO_HOME_X,  BATTLE_Y),
+        enemy_home  = (ENEMY_HOME_X, BATTLE_Y),
+        hero_target = (HERO_TGT_X,   BATTLE_Y),
+        enemy_target= (ENEMY_TGT_X,  BATTLE_Y),
+    )
+
+    # Semi-transparent overlay to keep UI readable over the background
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((0, 0, 0, 140))
+
+    # freetype fonts — crisp anti-aliased rendering at any size
+    pygame.freetype.init()
+    try:
+        ft = pygame.freetype.SysFont("Consolas", 1)  # size set per-render
+    except Exception:
+        ft = pygame.freetype.SysFont(None, 1)         # fallback to default
+    ft.antialiased = True
+    ft.strong      = False
+
+    SZ_LARGE = 30
+    SZ_MED   = 22
+    SZ_SMALL = 16
+
+    # Keep legacy aliases so button font refs still work (Button uses _render_text helper)
+    font_large = ft
+    font_med   = ft
+    font_small = ft
+    tooltip = Tooltip(ft, size=SZ_SMALL)
 
     # Initialize Game
     myMap = Map()
@@ -48,16 +157,26 @@ def main():
     # UI state variables
     selected_skill = None
     show_inventory = False
-    
+
     running = True
+    last_ticks = pygame.time.get_ticks()
     while running:
+        # ── Delta time ───────────────────────────────────────────────────────
+        now       = pygame.time.get_ticks()
+        dt_ms     = now - last_ticks
+        last_ticks = now
+
+        # ── Update battle animations ─────────────────────────────────────────
+        battle_anim.update(dt_ms)
+
         # Dynamic Buttons Construction
         buttons = []
         
         # We define a "Next/Continue" button for states that just need an acknowledgement
-        continue_btn = Button(WIDTH//2 - 100, 400, 200, 50, "Continue", font_med)
+        continue_btn = Button(WIDTH//2 - 100, 400, 200, 50, "Continue", font_med, font_size=SZ_MED)
         
         if manager.state == GameState.PLAYER_TURN:
+            inv = hero.getInventory()
             COLS = 4
             BTN_W, BTN_H, BTN_PAD = 220, 55, 12
             skills = manager.hero.getSkills()
@@ -65,6 +184,33 @@ def main():
             grid_h = rows_needed * BTN_H + (rows_needed - 1) * BTN_PAD
             grid_start_y = HEIGHT - grid_h - 30
 
+            # ── Potion buttons: fixed row 10px above spell grid ──────────────
+            POT_W, POT_H = 180, 45
+            pot_y = grid_start_y - POT_H - 10
+
+            hp_count = inv.get("Health Potion", 0)
+            hp_btn = Button(WIDTH//2 - POT_W - 10, pot_y, POT_W, POT_H,
+                            f"HP Potion  x{hp_count}", font_small,
+                            tooltip_text="Heals 30 HP",
+                            color=(110, 20, 20), hover_color=(160, 40, 40),
+                            font_size=SZ_SMALL)
+            hp_btn.action = ('use_hp_potion', None)
+            if hp_count == 0 or hero.hp >= hero.maxHp:
+                hp_btn.disabled = True
+            buttons.append(hp_btn)
+
+            mp_count = inv.get("Mana Potion", 0)
+            mp_btn = Button(WIDTH//2 + 10, pot_y, POT_W, POT_H,
+                            f"MP Potion  x{mp_count}", font_small,
+                            tooltip_text="Restores 20 MP",
+                            color=(20, 20, 110), hover_color=(40, 40, 160),
+                            font_size=SZ_SMALL)
+            mp_btn.action = ('use_mp_potion', None)
+            if mp_count == 0 or hero.mp >= hero.maxMp:
+                mp_btn.disabled = True
+            buttons.append(mp_btn)
+
+            # ── Spell grid ───────────────────────────────────────────────────
             for i, skill_no in enumerate(skills):
                 col = i % COLS
                 row = i // COLS
@@ -77,7 +223,7 @@ def main():
                 mp_cost = skillIndex[skill_no][1]
                 dmg = skillIndex[skill_no][2]
                 tt = f"Mana Cost: {mp_cost}\nDMG: {dmg}"
-                btn = Button(bx, by, BTN_W, BTN_H, name, font_med, tooltip_text=tt)
+                btn = Button(bx, by, BTN_W, BTN_H, name, font_med, tooltip_text=tt, font_size=SZ_MED)
                 btn.action = ('skill', skill_no)
 
                 # Disable if not enough mana
@@ -101,12 +247,12 @@ def main():
                 # Highlight if selected
                 color = (40, 100, 40) if selected_skill == skill_no else (70, 70, 70)
                 
-                btn = Button(bx, by, 280, 50, name, font_med, tooltip_text=tt, color=color)
+                btn = Button(bx, by, 280, 50, name, font_med, tooltip_text=tt, color=color, font_size=SZ_MED)
                 btn.action = ('select_skill', skill_no)
                 buttons.append(btn)
 
             # Confirm button
-            confirm_btn = Button(WIDTH//2 - 150, HEIGHT - 120, 300, 50, "Confirm Selection", font_med, color=(100, 40, 40))
+            confirm_btn = Button(WIDTH//2 - 150, HEIGHT - 120, 300, 50, "Confirm Selection", font_med, color=(100, 40, 40), font_size=SZ_MED)
             if selected_skill is None:
                 confirm_btn.disabled = True
             else:
@@ -123,10 +269,10 @@ def main():
                 if effect_val > 0:
                     tt += f"  |  +{effect_val}"
                 take_btn = Button(WIDTH//2 - 230, HEIGHT//2 + 60, 200, 55, "Take", font_med,
-                                  tooltip_text=tt, color=(30, 100, 30), hover_color=(50, 160, 50))
+                                  tooltip_text=tt, color=(30, 100, 30), hover_color=(50, 160, 50), font_size=SZ_MED)
                 take_btn.action = ('take_loot', None)
                 skip_btn = Button(WIDTH//2 + 30,  HEIGHT//2 + 60, 200, 55, "Skip", font_med,
-                                  color=(100, 30, 30), hover_color=(160, 50, 50))
+                                  color=(100, 30, 30), hover_color=(160, 50, 50), font_size=SZ_MED)
                 skip_btn.action = ('skip_loot', None)
                 buttons.extend([take_btn, skip_btn])
 
@@ -142,9 +288,14 @@ def main():
         # Inventory button — always visible (top right, next to hero stats)
         inv_label = f"Inventory ({sum(hero.getInventory().values()) if hero.getInventory() else 0})"
         inv_btn = Button(WIDTH - 230, 12, 210, 36, inv_label, font_small,
-                         color=(60, 60, 100), hover_color=(90, 90, 150))
+                         color=(60, 60, 100), hover_color=(90, 90, 150), font_size=SZ_SMALL)
         inv_btn.action = ('toggle_inventory', None)
         buttons.append(inv_btn)
+
+        # ── Lock ALL buttons while an animation is playing ───────────────────
+        if battle_anim.animating:
+            for btn in buttons:
+                btn.disabled = True
 
         # Event Handling
         for event in pygame.event.get():
@@ -156,13 +307,36 @@ def main():
                     if btn.action:
                         action_type, val = btn.action
                         if action_type == 'skill':
-                            manager.player_attack(val)
+                            # Defer damage until attack animation lands
+                            skill_val = val
+                            def _on_hit(sv=skill_val):
+                                manager.player_attack(sv)
+                                # If the enemy is now dead, play flash on them
+                                if manager.state != GameState.ENEMY_TURN:
+                                    battle_anim.enemy.flash(
+                                        color=(255, 20, 20), duration_ms=200
+                                    )
+                            battle_anim.trigger_player_attack(_on_hit)
                             show_inventory = False
+                        elif action_type == 'use_hp_potion':
+                            manager.use_item("Health Potion")
+                        elif action_type == 'use_mp_potion':
+                            manager.use_item("Mana Potion")
                         elif action_type == 'continue':
                             if manager.state == GameState.ENCOUNTER_INFO:
                                 manager.state = GameState.PLAYER_TURN
+                                # New encounter — ensure enemy sprite is fresh/idling
+                                new_enemy = make_enemy_animator()
+                                battle_anim.reset_for_new_encounter(new_enemy)
                             elif manager.state == GameState.ENEMY_TURN:
-                                manager.enemy_attack()
+                                def _on_enemy_hit():
+                                    manager.enemy_attack()
+                                    # Flash hero red if they took damage
+                                    if manager.state != GameState.GAME_OVER:
+                                        battle_anim.hero.flash(
+                                            color=(255, 20, 20), duration_ms=200
+                                        )
+                                battle_anim.trigger_enemy_attack(_on_enemy_hit)
                             elif manager.state == GameState.REST:
                                 manager.heal_rest()
                         elif action_type == 'take_loot':
@@ -180,24 +354,35 @@ def main():
                             running = False
 
         # Rendering
-        screen.fill(BG_COLOR)
+        if bg_image:
+            screen.blit(bg_image, (0, 0))
+            screen.blit(overlay, (0, 0))
+        else:
+            screen.fill(BG_COLOR)
+
+        # ── Draw battle sprites (hero left, enemy right) ─────────────────────
+        # Only render sprites when in an active battle or encounter state
+        if manager.state in (
+            GameState.PLAYER_TURN, GameState.ENEMY_TURN,
+            GameState.ENCOUNTER_INFO,
+        ):
+            battle_anim.draw(screen)
 
         # Hero Stats (Top Left)
-        hero_txt = font_med.render(f"Hero: {hero.name} | HP: {hero.hp}/{hero.maxHp} | MP: {hero.mp}/{hero.maxMp}", True, (50, 200, 50))
-        screen.blit(hero_txt, (20, 20))
+        ft_render(ft, f"Hero: {hero.name} | HP: {hero.hp}/{hero.maxHp} | MP: {hero.mp}/{hero.maxMp}",
+                  SZ_MED, (50, 220, 70), screen, (20, 20))
 
         # Enemy Info (Top Center)
         if manager.current_encounter and hasattr(manager.current_encounter, 'hp'):
-            enemy_txt = font_large.render(f"Enemy ({manager.current_encounter.getType()}) HP: {manager.current_encounter.hp}", True, (255, 50, 50))
-            screen.blit(enemy_txt, (WIDTH//2 - enemy_txt.get_width()//2, 80))
+            ft_render(ft, f"Enemy ({manager.current_encounter.getType()}) HP: {manager.current_encounter.hp}",
+                      SZ_LARGE, (255, 60, 60), screen, (WIDTH//2, 80), center=True)
         elif manager.state == GameState.REST:
-            rest_txt = font_large.render("Rest Chamber", True, (50, 255, 255))
-            screen.blit(rest_txt, (WIDTH//2 - rest_txt.get_width()//2, 80))
+            ft_render(ft, "Rest Chamber", SZ_LARGE, (50, 255, 255), screen, (WIDTH//2, 80), center=True)
 
         # Combat Log (Middle)
         if manager.combat_log:
-            last_action_txt = font_med.render(f"Last Action: {manager.combat_log[0]}", True, TEXT_COLOR)
-            screen.blit(last_action_txt, (WIDTH//2 - last_action_txt.get_width()//2, 140))
+            ft_render(ft, f"Last Action: {manager.combat_log[0]}",
+                      SZ_MED, TEXT_COLOR, screen, (WIDTH//2, 140), center=True)
 
         # Draw Buttons
         active_tooltip = None
@@ -217,28 +402,20 @@ def main():
             item_type = itemIndex[item_key][1].replace('_', ' ').title()
             remaining = len(manager.pending_loot)
 
-            loot_title = font_large.render("⚔  LOOT DROP", True, (255, 210, 50))
-            screen.blit(loot_title, (WIDTH//2 - loot_title.get_width()//2, HEIGHT//2 - 130))
-
-            name_surf = font_large.render(item_name, True, (255, 255, 255))
-            screen.blit(name_surf, (WIDTH//2 - name_surf.get_width()//2, HEIGHT//2 - 70))
-
-            type_surf = font_small.render(f"[ {item_type} ]", True, (180, 180, 180))
-            screen.blit(type_surf, (WIDTH//2 - type_surf.get_width()//2, HEIGHT//2 - 30))
-
+            ft_render(ft, "LOOT DROP", SZ_LARGE + 4, (255, 210, 50),  screen, (WIDTH//2, HEIGHT//2 - 130), center=True)
+            ft_render(ft, item_name,   SZ_LARGE,     (255, 255, 255),   screen, (WIDTH//2, HEIGHT//2 - 70),  center=True)
+            ft_render(ft, f"[ {item_type} ]", SZ_SMALL, (180, 180, 180), screen, (WIDTH//2, HEIGHT//2 - 30), center=True)
             if itemIndex[item_key][2] > 0:
-                eff_surf = font_small.render(f"+{itemIndex[item_key][2]} restored on use", True, (100, 220, 100))
-                screen.blit(eff_surf, (WIDTH//2 - eff_surf.get_width()//2, HEIGHT//2 + 10))
-
-            rem_surf = font_small.render(f"{remaining} item(s) remaining", True, (130, 130, 130))
-            screen.blit(rem_surf, (WIDTH//2 - rem_surf.get_width()//2, HEIGHT//2 + 130))
+                ft_render(ft, f"+{itemIndex[item_key][2]} restored on use",
+                          SZ_SMALL, (100, 220, 100), screen, (WIDTH//2, HEIGHT//2 + 10), center=True)
+            ft_render(ft, f"{remaining} item(s) remaining",
+                      SZ_SMALL, (130, 130, 130), screen, (WIDTH//2, HEIGHT//2 + 130), center=True)
 
         # ── General Log (Bottom) ─────────────────────────────────────────────
         log_y = HEIGHT - 30
-        for log_msg in manager.general_log[:2]: # Show last 2 general messages
-            log_txt = font_small.render(f"> {log_msg}", True, (150, 150, 150))
-            screen.blit(log_txt, (20, log_y))
-            log_y -= 25
+        for log_msg in manager.general_log[:2]:
+            ft_render(ft, f"> {log_msg}", SZ_SMALL, (160, 160, 160), screen, (20, log_y))
+            log_y -= 24
 
         # ── Inventory Overlay ────────────────────────────────────────────────
         if show_inventory:
@@ -251,17 +428,14 @@ def main():
             screen.blit(panel_surf, (panel_x, panel_y))
             pygame.draw.rect(screen, (90, 90, 150), (panel_x, panel_y, panel_w, panel_h), 2)
 
-            title_s = font_med.render("── Inventory ──", True, (200, 200, 255))
-            screen.blit(title_s, (panel_x + panel_w//2 - title_s.get_width()//2, panel_y + 8))
+            ft_render(ft, "Inventory", SZ_MED, (200, 200, 255), screen, (panel_x + panel_w//2, panel_y + 8), center=True)
 
             if not inv:
-                empty_s = font_small.render("(empty)", True, (130, 130, 130))
-                screen.blit(empty_s, (panel_x + 16, panel_y + 40))
+                ft_render(ft, "(empty)", SZ_SMALL, (130, 130, 130), screen, (panel_x + 16, panel_y + 40))
             else:
                 row_y = panel_y + 40
                 for item_name, count in inv.items():
-                    entry = font_small.render(f"  {item_name}  x{count}", True, (220, 220, 220))
-                    screen.blit(entry, (panel_x + 10, row_y))
+                    ft_render(ft, f"  {item_name}  x{count}", SZ_SMALL, (220, 220, 220), screen, (panel_x + 10, row_y))
                     row_y += 28
 
         pygame.display.flip()

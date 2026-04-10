@@ -106,6 +106,11 @@ class GameManager:
         if not self.pending_loot:
             self.advance_chamber()
 
+    def use_item(self, item_name):
+        """Use a consumable from inventory and log the result."""
+        result = self.hero.use_item(item_name)
+        self.log(result, is_combat=False)
+
     def learn_skill(self, skill_no):
         self.hero.updateSkills(skill_no)
         self.log(f"Learned skill: {skillIndex[skill_no][0]}!", False)
