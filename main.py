@@ -1,6 +1,7 @@
 import pygame
 import pygame.freetype
 import sys
+import math
 from src.ui import Button, Tooltip
 from src.game import GameManager, GameState
 from src.map import Map
@@ -142,6 +143,17 @@ def main():
     SZ_MED   = 22
     SZ_SMALL = 16
 
+    # Title screen font — bold and dramatic
+    try:
+        title_ft = pygame.freetype.SysFont("Impact", 1)
+    except Exception:
+        try:
+            title_ft = pygame.freetype.SysFont("Arial Black", 1)
+        except Exception:
+            title_ft = ft
+    title_ft.antialiased = True
+    SZ_TITLE = 110
+
     # Keep legacy aliases so button font refs still work (Button uses _render_text helper)
     font_large = ft
     font_med   = ft
@@ -154,7 +166,7 @@ def main():
     hero = Hero(100, 100, [], {}, "Clancy", "Mage")
     hero.name = "Klanxi"
     manager = GameManager(myMap.getMap(), hero)
-    manager.advance_chamber() # Start the first encounter
+    # Game starts on title screen; advance_chamber() is called when "Start" is clicked
 
     # UI state variables
     selected_skill = None
@@ -287,12 +299,26 @@ def main():
             continue_btn.action = ('exit', None)
             buttons.append(continue_btn)
 
-        # Inventory button — always visible (top right, next to hero stats)
-        inv_label = f"Inventory ({sum(hero.getInventory().values()) if hero.getInventory() else 0})"
-        inv_btn = Button(WIDTH - 230, 12, 210, 36, inv_label, font_small,
-                         color=(60, 60, 100), hover_color=(90, 90, 150), font_size=SZ_SMALL)
-        inv_btn.action = ('toggle_inventory', None)
-        buttons.append(inv_btn)
+        elif manager.state == GameState.START:
+            BTN_W, BTN_H = 300, 62
+            btn_x = WIDTH // 2 - BTN_W // 2
+            btn_start_y = int(HEIGHT * 0.57)
+            start_btn = Button(btn_x, btn_start_y, BTN_W, BTN_H, "Start", font_med,
+                               color=(50, 120, 55), hover_color=(70, 175, 80), font_size=SZ_MED)
+            start_btn.action = ('start_game', None)
+            buttons.append(start_btn)
+            cont_btn = Button(btn_x, btn_start_y + BTN_H + 18, BTN_W, BTN_H, "Continue", font_med,
+                              color=(50, 50, 50), hover_color=(50, 50, 50), font_size=SZ_MED)
+            cont_btn.disabled = True
+            buttons.append(cont_btn)
+
+        # Inventory button — hidden on title screen
+        if manager.state != GameState.START:
+            inv_label = f"Inventory ({sum(hero.getInventory().values()) if hero.getInventory() else 0})"
+            inv_btn = Button(WIDTH - 230, 12, 210, 36, inv_label, font_small,
+                             color=(60, 60, 100), hover_color=(90, 90, 150), font_size=SZ_SMALL)
+            inv_btn.action = ('toggle_inventory', None)
+            buttons.append(inv_btn)
 
         # ── Lock ALL buttons while an animation is playing ───────────────────
         if battle_anim.animating:
@@ -354,6 +380,8 @@ def main():
                             selected_skill = None
                         elif action_type == 'exit':
                             running = False
+                        elif action_type == 'start_game':
+                            manager.advance_chamber()
 
         # Rendering
         if bg_image:
@@ -370,21 +398,58 @@ def main():
         ):
             battle_anim.draw(screen)
 
-        # Hero Stats (Top Left)
-        ft_render(ft, f"Hero: {hero.name} | HP: {max(0, hero.hp)}/{hero.maxHp} | MP: {max(0, hero.mp)}/{hero.maxMp}",
-                  SZ_MED, (50, 220, 70), screen, (20, 20))
+        if manager.state == GameState.START:
+            # ── Title Screen ─────────────────────────────────────────────────
+            t        = pygame.time.get_ticks()
+            title_cx = WIDTH // 2
+            title_y  = int(HEIGHT * 0.38)
 
-        # Enemy Info (Top Center)
-        if manager.current_encounter and hasattr(manager.current_encounter, 'hp'):
-            ft_render(ft, f"Enemy ({manager.current_encounter.getType()}) HP: {max(0, manager.current_encounter.hp)}",
-                      SZ_LARGE, (255, 60, 60), screen, (WIDTH//2, 80), center=True)
-        elif manager.state == GameState.REST:
-            ft_render(ft, "Rest Chamber", SZ_LARGE, (50, 255, 255), screen, (WIDTH//2, 80), center=True)
+            # Pulsing glow (additive blending at slight offsets)
+            glow_v   = int(30 + 22 * math.sin(t / 500))
+            glow_col = (glow_v, glow_v * 3, min(255, glow_v * 5))
+            gw_s, gr_s = title_ft.render("Spell Spark", fgcolor=glow_col, size=SZ_TITLE)
+            gr_s.center = (title_cx, title_y)
+            for dx, dy in [(-5,0),(5,0),(0,-5),(0,5),(-4,-4),(4,4),(-4,4),(4,-4)]:
+                screen.blit(gw_s, gr_s.move(dx, dy), special_flags=pygame.BLEND_RGBA_ADD)
 
-        # Combat Log (Middle)
-        if manager.combat_log:
-            ft_render(ft, f"Last Action: {manager.combat_log[0]}",
-                      SZ_MED, TEXT_COLOR, screen, (WIDTH//2, 140), center=True)
+            # Drop shadow
+            shd_s, shd_r  = title_ft.render("Spell",  fgcolor=(0, 0, 0), size=SZ_TITLE)
+            shd_k, shd_rk = title_ft.render(" Spark", fgcolor=(0, 0, 0), size=SZ_TITLE)
+            total_w = shd_r.width + shd_rk.width
+            shd_r.topleft  = (title_cx - total_w // 2 + 4, title_y - shd_r.height // 2 + 4)
+            shd_rk.topleft = (shd_r.right, title_y - shd_rk.height // 2 + 4)
+            screen.blit(shd_s, shd_r)
+            screen.blit(shd_k, shd_rk)
+
+            # "Spell" in gold, "Spark" in electric cyan
+            sp_s, sp_r = title_ft.render("Spell",  fgcolor=(255, 215,   0), size=SZ_TITLE)
+            sk_s, sk_r = title_ft.render(" Spark", fgcolor=( 80, 210, 255), size=SZ_TITLE)
+            total_w = sp_r.width + sk_r.width
+            sp_r.topleft = (title_cx - total_w // 2, title_y - sp_r.height // 2)
+            sk_r.topleft = (sp_r.right,              title_y - sk_r.height // 2)
+            screen.blit(sp_s, sp_r)
+            screen.blit(sk_s, sk_r)
+
+            # Subtitle
+            ft_render(ft, "An epic dungeon adventure", SZ_MED, (160, 160, 185),
+                      screen, (title_cx, title_y + SZ_TITLE // 2 + 30), center=True)
+
+        else:
+            # Hero Stats (Top Left)
+            ft_render(ft, f"Hero: {hero.name} | HP: {max(0, hero.hp)}/{hero.maxHp} | MP: {max(0, hero.mp)}/{hero.maxMp}",
+                      SZ_MED, (50, 220, 70), screen, (20, 20))
+
+            # Enemy Info (Top Center)
+            if manager.current_encounter and hasattr(manager.current_encounter, 'hp'):
+                ft_render(ft, f"Enemy ({manager.current_encounter.getType()}) HP: {max(0, manager.current_encounter.hp)}",
+                          SZ_LARGE, (255, 60, 60), screen, (WIDTH//2, 80), center=True)
+            elif manager.state == GameState.REST:
+                ft_render(ft, "Rest Chamber", SZ_LARGE, (50, 255, 255), screen, (WIDTH//2, 80), center=True)
+
+            # Combat Log (Middle)
+            if manager.combat_log:
+                ft_render(ft, f"Last Action: {manager.combat_log[0]}",
+                          SZ_MED, TEXT_COLOR, screen, (WIDTH//2, 140), center=True)
 
         # Draw Buttons
         active_tooltip = None
