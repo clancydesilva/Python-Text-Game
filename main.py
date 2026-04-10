@@ -108,8 +108,10 @@ def main():
     BATTLE_Y      = int(HEIGHT * 0.42)
     HERO_HOME_X   = int(WIDTH  * 0.20)   # hero rests far left
     ENEMY_HOME_X  = int(WIDTH  * 0.78)   # enemy rests far right
-    HERO_TGT_X    = int(WIDTH  * 0.50)   # hero slides to centre — nearly touching enemy
-    ENEMY_TGT_X   = int(WIDTH  * 0.50)   # enemy slides to centre — same spot, collide
+    SPRITE_HALF   = 64                   # half of 128px display width
+    # Targets: hero 40px overlap, enemy 45px overlap
+    HERO_TGT_X    = ENEMY_HOME_X - SPRITE_HALF - SPRITE_HALF + 40
+    ENEMY_TGT_X   = HERO_HOME_X  + SPRITE_HALF + SPRITE_HALF - 45
 
     # ── Sprite animators ────────────────────────────────────────────────
     hero_anim  = make_hero_animator()
@@ -369,12 +371,12 @@ def main():
             battle_anim.draw(screen)
 
         # Hero Stats (Top Left)
-        ft_render(ft, f"Hero: {hero.name} | HP: {hero.hp}/{hero.maxHp} | MP: {hero.mp}/{hero.maxMp}",
+        ft_render(ft, f"Hero: {hero.name} | HP: {max(0, hero.hp)}/{hero.maxHp} | MP: {max(0, hero.mp)}/{hero.maxMp}",
                   SZ_MED, (50, 220, 70), screen, (20, 20))
 
         # Enemy Info (Top Center)
         if manager.current_encounter and hasattr(manager.current_encounter, 'hp'):
-            ft_render(ft, f"Enemy ({manager.current_encounter.getType()}) HP: {manager.current_encounter.hp}",
+            ft_render(ft, f"Enemy ({manager.current_encounter.getType()}) HP: {max(0, manager.current_encounter.hp)}",
                       SZ_LARGE, (255, 60, 60), screen, (WIDTH//2, 80), center=True)
         elif manager.state == GameState.REST:
             ft_render(ft, "Rest Chamber", SZ_LARGE, (50, 255, 255), screen, (WIDTH//2, 80), center=True)
