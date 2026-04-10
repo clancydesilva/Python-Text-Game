@@ -313,6 +313,10 @@ def main():
                               color=(50, 50, 50), hover_color=(50, 50, 50), font_size=SZ_MED)
             cont_btn.disabled = True
             buttons.append(cont_btn)
+            quit_btn = Button(btn_x, btn_start_y + (BTN_H + 18) * 2, BTN_W, BTN_H, "Quit", font_med,
+                              color=(120, 40, 40), hover_color=(175, 60, 60), font_size=SZ_MED)
+            quit_btn.action = ('exit', None)
+            buttons.append(quit_btn)
 
         # Inventory button — hidden on title screen
         if manager.state != GameState.START:
