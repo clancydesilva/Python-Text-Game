@@ -171,6 +171,7 @@ def main():
     # UI state variables
     selected_skill = None
     show_inventory = False
+    paused         = False
 
     running = True
     last_ticks = pygame.time.get_ticks()
@@ -180,8 +181,9 @@ def main():
         dt_ms     = now - last_ticks
         last_ticks = now
 
-        # ── Update battle animations ─────────────────────────────────────────
-        battle_anim.update(dt_ms)
+        # ── Update battle animations (frozen while paused) ───────────────────────
+        if not paused:
+            battle_anim.update(dt_ms)
 
         # Dynamic Buttons Construction
         buttons = []
@@ -320,68 +322,109 @@ def main():
             inv_btn.action = ('toggle_inventory', None)
             buttons.append(inv_btn)
 
-        # ── Lock ALL buttons while an animation is playing ───────────────────
-        if battle_anim.animating:
+        # ── Lock ALL game buttons while an animation plays or game is paused ─────
+        if battle_anim.animating or paused:
             for btn in buttons:
                 btn.disabled = True
+
+        # ── Build pause menu buttons ──────────────────────────────────────
+        pause_buttons = []
+        if paused:
+            PBTN_W, PBTN_H, PBTN_GAP = 320, 55, 14
+            pbx = WIDTH  // 2 - PBTN_W // 2
+            pby = HEIGHT // 2 - 90
+            _pdefs = [
+                ("Resume",         (50, 50, 120), (80,  80, 180), 'pause_resume'),
+                ("Save & Quit",    (45, 45,  45), (45,  45,  45), 'pause_save_quit'),
+                ("Save & Return",  (45, 45,  45), (45,  45,  45), 'pause_save_title'),
+                ("Quit",           (120, 40, 40), (175, 60,  60), 'pause_quit'),
+            ]
+            for i, (label, col, hcol, act) in enumerate(_pdefs):
+                pb = Button(pbx, pby + i * (PBTN_H + PBTN_GAP), PBTN_W, PBTN_H,
+                            label, font_med, color=col, hover_color=hcol, font_size=SZ_MED)
+                pb.action = (act, None)
+                if act in ('pause_save_quit', 'pause_save_title'):
+                    pb.disabled = True
+                pause_buttons.append(pb)
 
         # Event Handling
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-                
-            for btn in buttons:
-                if btn.handle_event(event):
-                    if btn.action:
-                        action_type, val = btn.action
-                        if action_type == 'skill':
-                            # Defer damage until attack animation lands
-                            skill_val = val
-                            def _on_hit(sv=skill_val):
-                                manager.player_attack(sv)
-                                # If the enemy is now dead, play flash on them
-                                if manager.state != GameState.ENEMY_TURN:
-                                    battle_anim.enemy.flash(
-                                        color=(255, 20, 20), duration_ms=200
-                                    )
-                            battle_anim.trigger_player_attack(_on_hit)
-                            show_inventory = False
-                        elif action_type == 'use_hp_potion':
-                            manager.use_item("Health Potion")
-                        elif action_type == 'use_mp_potion':
-                            manager.use_item("Mana Potion")
-                        elif action_type == 'continue':
-                            if manager.state == GameState.ENCOUNTER_INFO:
-                                manager.state = GameState.PLAYER_TURN
-                                # New encounter — ensure enemy sprite is fresh/idling
-                                new_enemy = make_enemy_animator()
-                                battle_anim.reset_for_new_encounter(new_enemy)
-                            elif manager.state == GameState.ENEMY_TURN:
-                                def _on_enemy_hit():
-                                    manager.enemy_attack()
-                                    # Flash hero red if they took damage
-                                    if manager.state != GameState.GAME_OVER:
-                                        battle_anim.hero.flash(
+
+            # Escape key toggles pause (disabled on title screen)
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                if manager.state != GameState.START:
+                    paused = not paused
+                    show_inventory = False
+
+            # Route input: pause menu buttons vs game buttons
+            if paused:
+                for btn in pause_buttons:
+                    if btn.handle_event(event):
+                        if btn.action:
+                            action_type, _ = btn.action
+                            if action_type == 'pause_resume':
+                                paused = False
+                            elif action_type == 'pause_save_quit':
+                                pass  # placeholder — save system coming in save-system branch
+                            elif action_type == 'pause_save_title':
+                                pass  # placeholder
+                            elif action_type == 'pause_quit':
+                                sys.exit()
+            else:
+                for btn in buttons:
+                    if btn.handle_event(event):
+                        if btn.action:
+                            action_type, val = btn.action
+                            if action_type == 'skill':
+                                # Defer damage until attack animation lands
+                                skill_val = val
+                                def _on_hit(sv=skill_val):
+                                    manager.player_attack(sv)
+                                    # If the enemy is now dead, play flash on them
+                                    if manager.state != GameState.ENEMY_TURN:
+                                        battle_anim.enemy.flash(
                                             color=(255, 20, 20), duration_ms=200
                                         )
-                                battle_anim.trigger_enemy_attack(_on_enemy_hit)
-                            elif manager.state == GameState.REST:
-                                manager.heal_rest()
-                        elif action_type == 'take_loot':
-                            manager.take_loot()
-                        elif action_type == 'skip_loot':
-                            manager.skip_loot()
-                        elif action_type == 'toggle_inventory':
-                            show_inventory = not show_inventory
-                        elif action_type == 'select_skill':
-                            selected_skill = val
-                        elif action_type == 'confirm_skill':
-                            manager.learn_skill(val)
-                            selected_skill = None
-                        elif action_type == 'exit':
-                            running = False
-                        elif action_type == 'start_game':
-                            manager.advance_chamber()
+                                battle_anim.trigger_player_attack(_on_hit)
+                                show_inventory = False
+                            elif action_type == 'use_hp_potion':
+                                manager.use_item("Health Potion")
+                            elif action_type == 'use_mp_potion':
+                                manager.use_item("Mana Potion")
+                            elif action_type == 'continue':
+                                if manager.state == GameState.ENCOUNTER_INFO:
+                                    manager.state = GameState.PLAYER_TURN
+                                    # New encounter — ensure enemy sprite is fresh/idling
+                                    new_enemy = make_enemy_animator()
+                                    battle_anim.reset_for_new_encounter(new_enemy)
+                                elif manager.state == GameState.ENEMY_TURN:
+                                    def _on_enemy_hit():
+                                        manager.enemy_attack()
+                                        # Flash hero red if they took damage
+                                        if manager.state != GameState.GAME_OVER:
+                                            battle_anim.hero.flash(
+                                                color=(255, 20, 20), duration_ms=200
+                                            )
+                                    battle_anim.trigger_enemy_attack(_on_enemy_hit)
+                                elif manager.state == GameState.REST:
+                                    manager.heal_rest()
+                            elif action_type == 'take_loot':
+                                manager.take_loot()
+                            elif action_type == 'skip_loot':
+                                manager.skip_loot()
+                            elif action_type == 'toggle_inventory':
+                                show_inventory = not show_inventory
+                            elif action_type == 'select_skill':
+                                selected_skill = val
+                            elif action_type == 'confirm_skill':
+                                manager.learn_skill(val)
+                                selected_skill = None
+                            elif action_type == 'exit':
+                                running = False
+                            elif action_type == 'start_game':
+                                manager.advance_chamber()
 
         # Rendering
         if bg_image:
@@ -504,6 +547,35 @@ def main():
                 for item_name, count in inv.items():
                     ft_render(ft, f"  {item_name}  x{count}", SZ_SMALL, (220, 220, 220), screen, (panel_x + 10, row_y))
                     row_y += 28
+
+        # ── Pause overlay (always drawn last, over everything) ─────────────────
+        if paused:
+            # Dark film over whole screen
+            pause_film = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            pause_film.fill((0, 0, 0, 180))
+            screen.blit(pause_film, (0, 0))
+
+            # Centred panel
+            PNL_W, PNL_H = 420, 420
+            pnl_x = WIDTH  // 2 - PNL_W // 2
+            pnl_y = HEIGHT // 2 - PNL_H // 2
+            pnl_surf = pygame.Surface((PNL_W, PNL_H), pygame.SRCALPHA)
+            pnl_surf.fill((18, 18, 32, 240))
+            screen.blit(pnl_surf, (pnl_x, pnl_y))
+            pygame.draw.rect(screen, (100, 100, 170),
+                             (pnl_x, pnl_y, PNL_W, PNL_H), 2, border_radius=10)
+
+            # "─  Paused  ─" heading
+            ft_render(ft, "──  Paused  ──", SZ_LARGE, (200, 200, 255),
+                      screen, (WIDTH // 2, pnl_y + 34), center=True)
+
+            # Hint: Escape to resume
+            ft_render(ft, "press Escape to resume", SZ_SMALL, (100, 100, 130),
+                      screen, (WIDTH // 2, pnl_y + PNL_H - 22), center=True)
+
+            # Pause buttons
+            for btn in pause_buttons:
+                btn.draw(screen)
 
         pygame.display.flip()
         clock.tick(FPS)
