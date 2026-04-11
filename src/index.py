@@ -50,8 +50,8 @@ skillIndex = {
 }
 
 enemySkillIndex = {
-        1:["Jab",0,5,None], 2:["Arrow",0,7,None], 3:["Poison Stab",10,10,None], 4:["Poison Bomb",30,20,None], 
-        5:["Bone Rush",30,18,None]
+        1:["Jab",0,15,None], 2:["Arrow",0,17,None], 3:["Poison Stab",10,20,None], 4:["Poison Bomb",30,30,None], 
+        5:["Bone Rush",30,28,None]
 }
 
 #<skill no.>:[<name>,<mp cost>,<dmg>,<duration>]

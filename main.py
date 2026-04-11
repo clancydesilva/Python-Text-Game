@@ -190,6 +190,11 @@ def main():
             if battle_anim.enemy._state != AnimState.DIE:
                 battle_anim.enemy.set_state(AnimState.DIE)
 
+        # Auto-trigger hero die animation on game over
+        if manager.state == GameState.GAME_OVER and not battle_anim.animating:
+            if battle_anim.hero._state != AnimState.DIE:
+                battle_anim.hero.set_state(AnimState.DIE)
+
         # Dynamic Buttons Construction
         buttons = []
         
@@ -301,7 +306,14 @@ def main():
             continue_btn.action = ('continue', None)
             buttons.append(continue_btn)
 
-        elif manager.state in [GameState.GAME_OVER, GameState.VICTORY]:
+        elif manager.state == GameState.GAME_OVER:
+            ret_btn = Button(WIDTH//2 - 150, int(HEIGHT * 0.75), 300, 60,
+                             "Return to Title", font_med,
+                             color=(80, 20, 20), hover_color=(130, 40, 40), font_size=SZ_MED)
+            ret_btn.action = ('return_to_title', None)
+            buttons.append(ret_btn)
+
+        elif manager.state == GameState.VICTORY:
             continue_btn.text = "Exit Game"
             continue_btn.action = ('exit', None)
             buttons.append(continue_btn)
@@ -445,6 +457,23 @@ def main():
                                 # Immediately swap in a fresh enemy sprite so ENCOUNTER_INFO
                                 # doesn't display the previous enemy's dead animation
                                 battle_anim.reset_for_new_encounter(make_enemy_animator())
+                            elif action_type == 'return_to_title':
+                                # Full game reset — rebuild map, hero, animators
+                                myMap2 = Map()
+                                myMap2.createMap()
+                                hero = Hero(100, 100, [], {}, "Clancy", "Mage")
+                                hero.name = "Klanxi"
+                                manager = GameManager(myMap2.getMap(), hero)
+                                battle_anim = BattleAnimator(
+                                    make_hero_animator(), make_enemy_animator(),
+                                    hero_home    = (HERO_HOME_X,  BATTLE_Y),
+                                    enemy_home   = (ENEMY_HOME_X, BATTLE_Y),
+                                    hero_target  = (HERO_TGT_X,   BATTLE_Y),
+                                    enemy_target = (ENEMY_TGT_X,  BATTLE_Y),
+                                )
+                                selected_skill = None
+                                show_inventory = False
+                                paused         = False
 
         # Rendering
         if bg_image:
@@ -458,6 +487,7 @@ def main():
         if manager.state in (
             GameState.PLAYER_TURN, GameState.ENEMY_TURN,
             GameState.ENCOUNTER_INFO, GameState.ENEMY_FELLED,
+            GameState.GAME_OVER,
         ):
             battle_anim.draw(screen)
 
@@ -573,6 +603,24 @@ def main():
                 for item_name, count in inv.items():
                     ft_render(ft, f"  {item_name}  x{count}", SZ_SMALL, (220, 220, 220), screen, (panel_x + 10, row_y))
                     row_y += 28
+
+        # ── Game Over overlay (drawn before pause so pause can stack on top) ───────
+        if manager.state == GameState.GAME_OVER:
+            go_film = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            go_film.fill((100, 0, 0, 155))
+            screen.blit(go_film, (0, 0))
+
+            cx   = WIDTH // 2
+            go_y = int(HEIGHT * 0.25)
+
+            # "GAME OVER" — shadow then crimson main
+            for col, off in [((0, 0, 0), 4), ((220, 40, 40), 0)]:
+                gs, gr = title_ft.render("GAME OVER", fgcolor=col, size=SZ_TITLE)
+                gr.center = (cx + off, go_y + off)
+                screen.blit(gs, gr)
+
+            ft_render(ft, "Your quest has ended...", SZ_MED, (200, 130, 130),
+                      screen, (cx, go_y + SZ_TITLE // 2 + 30), center=True)
 
         # ── Pause overlay (always drawn last, over everything) ─────────────────
         if paused:
