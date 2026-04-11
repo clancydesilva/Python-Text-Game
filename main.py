@@ -314,9 +314,11 @@ def main():
             buttons.append(ret_btn)
 
         elif manager.state == GameState.VICTORY:
-            continue_btn.text = "Exit Game"
-            continue_btn.action = ('exit', None)
-            buttons.append(continue_btn)
+            ret_btn = Button(WIDTH//2 - 150, int(HEIGHT * 0.75), 300, 60,
+                             "Return to Title", font_med,
+                             color=(120, 90, 20), hover_color=(170, 130, 30), font_size=SZ_MED)
+            ret_btn.action = ('return_to_title', None)
+            buttons.append(ret_btn)
 
         elif manager.state == GameState.ENEMY_FELLED:
             next_btn = Button(WIDTH//2 - 150, HEIGHT - 110, 300, 60, "Next  ▶", font_med,
@@ -487,7 +489,7 @@ def main():
         if manager.state in (
             GameState.PLAYER_TURN, GameState.ENEMY_TURN,
             GameState.ENCOUNTER_INFO, GameState.ENEMY_FELLED,
-            GameState.GAME_OVER,
+            GameState.GAME_OVER, GameState.VICTORY,
         ):
             battle_anim.draw(screen)
 
@@ -603,6 +605,25 @@ def main():
                 for item_name, count in inv.items():
                     ft_render(ft, f"  {item_name}  x{count}", SZ_SMALL, (220, 220, 220), screen, (panel_x + 10, row_y))
                     row_y += 28
+
+        # ── Victory overlay ──────────────────────────────────────────────────
+        if manager.state == GameState.VICTORY:
+            vic_film = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            vic_film.fill((100, 70, 0, 140))
+            screen.blit(vic_film, (0, 0))
+
+            cx    = WIDTH // 2
+            vic_y = int(HEIGHT * 0.25)
+
+            for col, off in [((0, 0, 0), 4), ((255, 215, 0), 0)]:
+                gs, gr = title_ft.render("Congratulations!", fgcolor=col, size=SZ_TITLE - 10)
+                gr.center = (cx + off, vic_y + off)
+                screen.blit(gs, gr)
+
+            ft_render(ft, "You have conquered the dungeon!", SZ_LARGE, (255, 240, 180),
+                      screen, (cx, vic_y + SZ_TITLE // 2 + 20), center=True)
+            
+            # TODO: display run stats here (level, damage dealt, chambers cleared)
 
         # ── Game Over overlay (drawn before pause so pause can stack on top) ───────
         if manager.state == GameState.GAME_OVER:
