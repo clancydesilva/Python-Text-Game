@@ -20,7 +20,7 @@ class Monster(object):
         Raises:
             N/A
         '''
-        from index import enemySkillIndex
+        from src.index import enemySkillIndex
         print("<----------------------------------Enemy Turn:---------------------------------->")
         print(f"Enemy Health: {self.hp}")
         skillUsed = random.choice(self.skills)
@@ -35,15 +35,15 @@ class Monster(object):
 class Goblin(Monster):
     def __init__(self):
         super().__init__("Goblin")
-        self.hp = random.randint(80,100)
+        self.hp = 100
         self.mp = 100
-        self.loot = ["Dirty Rag","Animal Fang"]
+        self.loot = [2, 3, 0]  # Dirty Rag, Animal Fang, Health Potion
         self.skills = [1,3]
         
 class Skeleton(Monster):
     def __init__(self):
         super().__init__("Skeleton")
-        self.hp = random.randint(60,80)
+        self.hp = 80
         self.mp = 100
-        self.loot = ["Broken Bow","Bone"]
+        self.loot = [4, 5, 1]  # Broken Bow, Bone, Mana Potion
         self.skills = [1,2]

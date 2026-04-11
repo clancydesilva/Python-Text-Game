@@ -1,6 +1,6 @@
 #123436262 - Clancy DeSilva
 import random
-from monster import Goblin,Skeleton
+from src.monster import Goblin,Skeleton
 class Rest(object):
     def __init__(self, hpRecover):
         self.hpRecover = hpRecover
