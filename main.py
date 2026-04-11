@@ -185,6 +185,11 @@ def main():
         if not paused:
             battle_anim.update(dt_ms)
 
+        # Auto-trigger enemy die animation once battle sequence finishes
+        if manager.state == GameState.ENEMY_FELLED and not battle_anim.animating:
+            if battle_anim.enemy._state != AnimState.DIE:
+                battle_anim.enemy.set_state(AnimState.DIE)
+
         # Dynamic Buttons Construction
         buttons = []
         
@@ -300,6 +305,12 @@ def main():
             continue_btn.text = "Exit Game"
             continue_btn.action = ('exit', None)
             buttons.append(continue_btn)
+
+        elif manager.state == GameState.ENEMY_FELLED:
+            next_btn = Button(WIDTH//2 - 150, HEIGHT - 110, 300, 60, "Next  ▶", font_med,
+                              color=(150, 120, 20), hover_color=(200, 165, 30), font_size=SZ_MED)
+            next_btn.action = ('enemy_felled_next', None)
+            buttons.append(next_btn)
 
         elif manager.state == GameState.START:
             BTN_W, BTN_H = 300, 62
@@ -429,6 +440,11 @@ def main():
                                 running = False
                             elif action_type == 'start_game':
                                 manager.advance_chamber()
+                            elif action_type == 'enemy_felled_next':
+                                manager.resolve_enemy_felled()
+                                # Immediately swap in a fresh enemy sprite so ENCOUNTER_INFO
+                                # doesn't display the previous enemy's dead animation
+                                battle_anim.reset_for_new_encounter(make_enemy_animator())
 
         # Rendering
         if bg_image:
@@ -441,7 +457,7 @@ def main():
         # Only render sprites when in an active battle or encounter state
         if manager.state in (
             GameState.PLAYER_TURN, GameState.ENEMY_TURN,
-            GameState.ENCOUNTER_INFO,
+            GameState.ENCOUNTER_INFO, GameState.ENEMY_FELLED,
         ):
             battle_anim.draw(screen)
 
@@ -486,8 +502,14 @@ def main():
             ft_render(ft, f"Hero: {hero.name} | HP: {max(0, hero.hp)}/{hero.maxHp} | MP: {max(0, hero.mp)}/{hero.maxMp}",
                       SZ_MED, (50, 220, 70), screen, (20, 20))
 
-            # Enemy Info (Top Center)
-            if manager.current_encounter and hasattr(manager.current_encounter, 'hp'):
+            # Enemy Info / State Header (Top Center)
+            if manager.state == GameState.ENEMY_FELLED and manager.current_encounter:
+                ft_render(ft, f"⚔  {manager.current_encounter.getType()}  Felled!",
+                          SZ_LARGE, (255, 215, 0), screen, (WIDTH//2, 80), center=True)
+            elif manager.state == GameState.LEVEL_UP_SKILLS:
+                ft_render(ft, "⭐  Level Up!",
+                          SZ_LARGE, (255, 215, 0), screen, (WIDTH//2, 80), center=True)
+            elif manager.current_encounter and hasattr(manager.current_encounter, 'hp'):
                 ft_render(ft, f"Enemy ({manager.current_encounter.getType()}) HP: {max(0, manager.current_encounter.hp)}",
                           SZ_LARGE, (255, 60, 60), screen, (WIDTH//2, 80), center=True)
             elif manager.state == GameState.REST:
@@ -495,7 +517,7 @@ def main():
 
             # Combat Log (Middle)
             if manager.combat_log:
-                ft_render(ft, f"Last Action: {manager.combat_log[0]}",
+                ft_render(ft, manager.combat_log[0],
                           SZ_MED, TEXT_COLOR, screen, (WIDTH//2, 140), center=True)
 
         # Draw Buttons
