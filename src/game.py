@@ -8,6 +8,7 @@ class GameState(Enum):
     PLAYER_TURN = auto()
     ENEMY_TURN = auto()
     LOOT = auto()
+    ENEMY_FELLED = auto()
     LEVEL_UP_SKILLS = auto()
     REST = auto()
     VICTORY = auto()
@@ -63,16 +64,7 @@ class GameManager:
         
         if self.current_encounter.hp <= 0:
             self.log(f"{self.current_encounter.getType()} Defeated!")
-            requires_skill = self.hero.levelUp()
-            self.hero.recoverMana()
-            self.log("Level up! HP/MP increased.")
-            self.pending_loot = list(getattr(self.current_encounter, 'loot', []))
-            if requires_skill:
-                self.state = GameState.LEVEL_UP_SKILLS
-            elif self.pending_loot:
-                self.state = GameState.LOOT
-            else:
-                self.advance_chamber()
+            self.state = GameState.ENEMY_FELLED
         else:
             self.state = GameState.ENEMY_TURN
 
@@ -104,6 +96,25 @@ class GameManager:
         if self.pending_loot:
             self.pending_loot.pop(0)
         if not self.pending_loot:
+            self.advance_chamber()
+
+    def use_item(self, item_name):
+        """Use a consumable from inventory and log the result."""
+        result = self.hero.use_item(item_name)
+        self.log(result, is_combat=False)
+
+    def resolve_enemy_felled(self):
+        """Called when Next is clicked on the Enemy Felled screen.
+        Runs level-up and transitions to loot / skill pick / next chamber."""
+        requires_skill = self.hero.levelUp()
+        self.hero.recoverMana()
+        self.log("Level up! HP/MP increased.")
+        self.pending_loot = list(getattr(self.current_encounter, 'loot', []))
+        if requires_skill:
+            self.state = GameState.LEVEL_UP_SKILLS
+        elif self.pending_loot:
+            self.state = GameState.LOOT
+        else:
             self.advance_chamber()
 
     def learn_skill(self, skill_no):
